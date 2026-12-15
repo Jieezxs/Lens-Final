@@ -19,11 +19,9 @@ import com.google.firebase.firestore.DocumentSnapshot;
 import com.google.firebase.firestore.FirebaseFirestore;
 import com.google.firebase.firestore.ListenerRegistration;
 
-import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
-import java.util.Locale;
 
 public class UserTranslationsActivity extends AppCompatActivity {
 
@@ -82,8 +80,8 @@ public class UserTranslationsActivity extends AppCompatActivity {
                     if (doc.exists()) {
                         Timestamp createdAt = doc.getTimestamp("createdAt");
                         if (createdAt != null) {
-                            SimpleDateFormat sdf = new SimpleDateFormat("MMM dd, yyyy hh:mm a", Locale.getDefault());
-                            tvUserAccountCreated.setText("Account Created: " + sdf.format(createdAt.toDate()));
+                            // Naka-lock na sa Philippine Time (Asia/Manila)
+                            tvUserAccountCreated.setText("Account Created: " + FirestoreManager.formatToPhilippineTime(createdAt));
                         } else {
                             tvUserAccountCreated.setText("Account Created: Not recorded");
                         }
@@ -117,7 +115,6 @@ public class UserTranslationsActivity extends AppCompatActivity {
                             return t2.compareTo(t1);
                         });
 
-                        SimpleDateFormat sdf = new SimpleDateFormat("MMM dd, yyyy hh:mm a", Locale.getDefault());
                         translationList.clear();
                         for (DocumentSnapshot doc : docs) {
                             String id = doc.getId();
@@ -126,7 +123,11 @@ public class UserTranslationsActivity extends AppCompatActivity {
                             String sourceLang = doc.getString("sourceLang");
                             String targetLang = doc.getString("targetLang");
                             Timestamp ts = doc.getTimestamp("timestamp");
-                            String formattedTime = ts != null ? sdf.format(ts.toDate()) : "No timestamp";
+
+                            // Naka-lock na sa Philippine Time (Asia/Manila)
+                            String formattedTime = ts != null
+                                    ? FirestoreManager.formatToPhilippineTime(ts)
+                                    : "No timestamp";
 
                             translationList.add(new TranslationItem(id, original, translated, sourceLang, targetLang, formattedTime));
                         }

@@ -15,9 +15,11 @@ import androidx.appcompat.app.AppCompatActivity;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
+import com.google.firebase.Timestamp;
 import com.google.firebase.auth.FirebaseAuth;
 import com.google.firebase.auth.FirebaseUser;
 import com.google.firebase.firestore.DocumentSnapshot;
+import com.google.firebase.firestore.FieldValue;
 import com.google.firebase.firestore.FirebaseFirestore;
 import com.google.firebase.firestore.ListenerRegistration;
 import com.google.firebase.firestore.SetOptions;
@@ -84,7 +86,14 @@ public class AdminDashboardActivity extends AppCompatActivity {
                             String email = doc.getString("email");
                             if (email == null || email.isEmpty()) email = docKey;
                             String role = doc.getString("role");
-                            userList.add(new UserItem(docKey, email, role));
+
+                            // Kuhaon ang createdAt timestamp ug i-format sa Philippine Time
+                            Timestamp createdAtTs = doc.getTimestamp("createdAt");
+                            String joinedPhTime = createdAtTs != null
+                                    ? FirestoreManager.formatToPhilippineTime(createdAtTs)
+                                    : "Unknown";
+
+                            userList.add(new UserItem(docKey, email, role, joinedPhTime));
                         }
                         tvTotalUsers.setText(String.valueOf(userList.size()));
                         adapter.notifyDataSetChanged();
@@ -94,8 +103,12 @@ public class AdminDashboardActivity extends AppCompatActivity {
 
     private void updateUserRole(String docKey, String newRole) {
         String normalizedKey = docKey.toLowerCase().trim();
+        Map<String, Object> updates = new HashMap<>();
+        updates.put("role", newRole);
+        updates.put("updatedAt", FieldValue.serverTimestamp()); // Tamper-proof server time
+
         db.collection("account").document(normalizedKey)
-                .set(Collections.singletonMap("role", newRole), SetOptions.merge())
+                .set(updates, SetOptions.merge())
                 .addOnSuccessListener(unused ->
                         Toast.makeText(this, "Role updated to " + newRole, Toast.LENGTH_SHORT).show())
                 .addOnFailureListener(e ->
@@ -116,6 +129,7 @@ public class AdminDashboardActivity extends AppCompatActivity {
                     Map<String, Object> deleteFlag = new HashMap<>();
                     deleteFlag.put("isDeleted", true);
                     deleteFlag.put("role", ROLE_USER);
+                    deleteFlag.put("deletedAt", FieldValue.serverTimestamp()); // Tamper-proof server time
                     batch.set(db.collection("account").document(normalizedKey), deleteFlag, SetOptions.merge());
 
                     batch.commit()
@@ -133,12 +147,13 @@ public class AdminDashboardActivity extends AppCompatActivity {
     }
 
     static class UserItem {
-        String docKey, email, role;
+        String docKey, email, role, joinedDate;
 
-        UserItem(String docKey, String email, String role) {
+        UserItem(String docKey, String email, String role, String joinedDate) {
             this.docKey = docKey;
             this.email = email != null ? email : docKey;
             this.role = (role != null && !role.isEmpty()) ? role : ROLE_USER;
+            this.joinedDate = joinedDate;
         }
     }
 
@@ -162,7 +177,7 @@ public class AdminDashboardActivity extends AppCompatActivity {
             holder.tvEmail.setText(user.email);
 
             boolean isAdmin = ROLE_ADMIN.equalsIgnoreCase(user.role);
-            holder.tvRole.setText("Role: " + (isAdmin ? "Admin" : "User"));
+            holder.tvRole.setText("Role: " + (isAdmin ? "Admin" : "User") + "\nJoined: " + user.joinedDate);
             holder.btnToggleRole.setText(isAdmin ? "Demote to User" : "Make Admin");
 
             holder.itemView.setOnClickListener(v -> {

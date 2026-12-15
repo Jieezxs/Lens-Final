@@ -9,10 +9,13 @@ import android.widget.Toast;
 
 import androidx.appcompat.app.AppCompatActivity;
 
+import com.google.firebase.FirebaseNetworkException;
 import com.google.firebase.auth.FirebaseAuth;
 import com.google.firebase.auth.FirebaseUser;
+import com.google.firebase.firestore.DocumentSnapshot;
 import com.google.firebase.firestore.FieldValue;
 import com.google.firebase.firestore.FirebaseFirestore;
+import com.google.firebase.firestore.WriteBatch;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -54,10 +57,6 @@ public class HomeActivity extends AppCompatActivity {
         btnHomeAdmin = findViewById(R.id.btnHomeAdmin);
         btnHomeAdmin.setVisibility(View.GONE);
 
-        if (!currentUserEmail.isEmpty()) {
-            syncUserAndCheckAdminRole(currentUser, currentUserEmail);
-        }
-
         btnHomeTranslate.setOnClickListener(v -> {
             Intent intent = new Intent(HomeActivity.this, MainActivity.class);
             startActivity(intent);
@@ -83,9 +82,45 @@ public class HomeActivity extends AppCompatActivity {
     protected void onResume() {
         super.onResume();
         FirebaseUser currentUser = mAuth.getCurrentUser();
-        if (currentUser != null && !currentUserEmail.isEmpty()) {
-            syncUserAndCheckAdminRole(currentUser, currentUserEmail);
+        if (currentUser == null) {
+            goToLogin();
+            return;
         }
+
+        currentUser.reload().addOnCompleteListener(task -> {
+            if (isFinishing() || isDestroyed()) return;
+
+            if (!task.isSuccessful()) {
+                if (!(task.getException() instanceof FirebaseNetworkException)) {
+                    if (!currentUserEmail.isEmpty()) {
+                        db.collection("account").document(currentUserEmail).collection("translations").get()
+                                .addOnCompleteListener(transTask -> {
+                                    WriteBatch batch = db.batch();
+                                    if (transTask.isSuccessful() && transTask.getResult() != null) {
+                                        for (DocumentSnapshot doc : transTask.getResult()) {
+                                            batch.delete(doc.getReference());
+                                        }
+                                    }
+                                    batch.delete(db.collection("account").document(currentUserEmail));
+                                    batch.commit().addOnCompleteListener(commitTask -> {
+                                        mAuth.signOut();
+                                        Toast.makeText(HomeActivity.this, "Your account no longer exists.", Toast.LENGTH_LONG).show();
+                                        goToLogin();
+                                    });
+                                });
+                    } else {
+                        mAuth.signOut();
+                        Toast.makeText(HomeActivity.this, "Your account no longer exists.", Toast.LENGTH_LONG).show();
+                        goToLogin();
+                    }
+                }
+                return;
+            }
+
+            if (!currentUserEmail.isEmpty()) {
+                syncUserAndCheckAdminRole(currentUser, currentUserEmail);
+            }
+        });
     }
 
     private void syncUserAndCheckAdminRole(FirebaseUser user, String emailKey) {

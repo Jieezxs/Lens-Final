@@ -17,11 +17,13 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.TimeZone;
 
 public class FirestoreManager {
 
     public static final String ROLE_ADMIN = "Admin";
     public static final String ROLE_USER = "User";
+    public static final String PH_TIMEZONE = "Asia/Manila";
 
     private final FirebaseFirestore db;
 
@@ -42,6 +44,14 @@ public class FirestoreManager {
 
     public FirestoreManager() {
         db = FirebaseFirestore.getInstance();
+    }
+
+    // Helper method aron ma-format ang bisan unsang Firestore Timestamp ngadto sa Philippine Time
+    public static String formatToPhilippineTime(Timestamp ts) {
+        if (ts == null) return "Just now";
+        SimpleDateFormat sdf = new SimpleDateFormat("MMM dd, yyyy hh:mm a", Locale.US);
+        sdf.setTimeZone(TimeZone.getTimeZone(PH_TIMEZONE));
+        return sdf.format(ts.toDate());
     }
 
     private String getUserDocKey() {
@@ -178,11 +188,10 @@ public class FirestoreManager {
                             return t2.compareTo(t1);
                         });
 
-                        SimpleDateFormat sdf = new SimpleDateFormat("MMM dd, yyyy hh:mm a", Locale.getDefault());
                         List<HistoryActivity.HistoryItem> historyList = new ArrayList<>();
                         for (DocumentSnapshot doc : docs) {
                             Timestamp ts = doc.getTimestamp("timestamp");
-                            String formattedTime = ts != null ? sdf.format(ts.toDate()) : "No timestamp";
+                            String formattedTime = formatToPhilippineTime(ts);
 
                             historyList.add(new HistoryActivity.HistoryItem(
                                     doc.getId(),
